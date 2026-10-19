@@ -1,0 +1,29 @@
+# Firebase 로그인 도우미 파일을 주기적으로 새로 받아 둡니다(공식 문서 권장 사항).
+name: 로그인 도우미 파일 새로 받기
+on:
+  schedule: [{ cron: '0 18 * * 0' }]   # 한국 시간 월요일 오전 3시
+  workflow_dispatch: {}
+permissions: { contents: write }
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 도우미 파일 받기
+        run: |
+          set -euo pipefail
+          SRC=https://gagyebu-b44fc2.firebaseapp.com/__/auth
+          cd __/auth
+          for f in handler iframe links; do curl -fsSL "$SRC/$f" -o "$f.html.new"; done
+          for f in handler.js iframe.js experiments.js links.js; do curl -fsSL "$SRC/$f" -o "$f.new"; done
+          # 받은 파일이 비었거나 모양이 이상하면 바꾸지 않습니다.
+          grep -q 'fireauth.oauthhelper.widget.initialize' handler.html.new
+          grep -q 'AuthRelay' iframe.html.new
+          for f in *.new; do test -s "$f"; mv "$f" "${f%.new}"; done
+      - name: 바뀐 게 있으면 커밋
+        run: |
+          if git diff --quiet; then echo "바뀐 파일이 없어요."; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am '로그인 도우미 파일을 Firebase 최신 버전으로 새로 받기'
+          git push
